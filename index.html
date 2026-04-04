@@ -467,11 +467,19 @@ function setLoading(on, msg = 'Saving…') {
 }
 
 async function apiCall(body) {
+    // Use no-cors-safe approach: send as form data with JSON in a field.
+    // Google Apps Script handles redirects that break fetch POST with JSON body.
+    const form = new FormData();
+    form.append('payload', JSON.stringify(body));
+
     const res = await fetch(API_URL, {
         method: 'POST',
-        body: JSON.stringify(body),
+        body: form,
     });
-    const json = await res.json();
+    const text = await res.text();
+    let json;
+    try { json = JSON.parse(text); }
+    catch { throw new Error('Bad response from server: ' + text.slice(0, 100)); }
     if (!json.success) throw new Error(json.error || 'API error');
     return json;
 }
@@ -479,11 +487,16 @@ async function apiCall(body) {
 async function loadOrders() {
     setLoading(true, 'Loading orders…');
     try {
-        const res = await fetch(API_URL);
-        const json = await res.json();
+        // GET request with a cache-buster so it always fetches fresh data
+        const res  = await fetch(API_URL + '?t=' + Date.now());
+        const text = await res.text();
+        let json;
+        try { json = JSON.parse(text); }
+        catch { throw new Error('Bad response: ' + text.slice(0, 100)); }
         orders = json.orders || [];
     } catch (e) {
-        showToast('Could not load orders. Check your connection.', 'error');
+        showToast('Could not load orders: ' + e.message, 'error');
+        console.error('loadOrders error:', e);
     } finally {
         setLoading(false);
     }
@@ -1174,7 +1187,7 @@ async function init() {
     showScreen('dashboard');
 }
 
-init();
+document.addEventListener('DOMContentLoaded', init);
 </script>
 
     <!-- LOADING OVERLAY -->
